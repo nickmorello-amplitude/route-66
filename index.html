@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Route 66 — 2026 · Nick & Wife</title>
+<meta name="description" content="Our interactive Route 66 road trip map — Chicago to Santa Monica, April–May 2026.">
+<meta property="og:title" content="Route 66 — 2026">
+<meta property="og:description" content="Our interactive road trip map — 87 stops, Chicago to Santa Monica.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --cream:   #F7F0E3;
+    --sand:    #C9A96E;
+    --rust:    #C4511A;
+    --rust2:   #D9621F;
+    --amber:   #E8973A;
+    --brown:   #3A2410;
+    --sidebar: #2C1A0A;
+    --panel:   #251408;
+    --header:  #1E0E04;
+    --mapbg:   #3D2510;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--mapbg); color: var(--cream); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 0 18px; height: 54px; background: var(--header); border-bottom: 1px solid rgba(201,169,110,0.22); flex-shrink: 0; z-index: 1000; gap: 10px; }
+  .logo { display: flex; align-items: baseline; gap: 9px; flex-shrink: 0; }
+  .logo-title { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; color: var(--amber); letter-spacing: -0.3px; }
+  .logo-sub { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--sand); opacity: 0.65; letter-spacing: 0.07em; }
+  .header-center { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+  .filter-pill { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.05em; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(201,169,110,0.22); background: transparent; color: rgba(247,240,227,0.5); cursor: pointer; transition: all 0.18s; text-transform: uppercase; }
+  .filter-pill:hover { border-color: rgba(232,151,58,0.5); color: var(--amber); }
+  .filter-pill.active { background: var(--rust); border-color: var(--rust); color: white; }
+  .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .progress-wrap { display: flex; align-items: center; gap: 7px; padding-left: 12px; border-left: 1px solid rgba(201,169,110,0.18); }
+  .progress-label { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--sand); letter-spacing: 0.05em; white-space: nowrap; }
+  .progress-bar-outer { width: 72px; height: 4px; border-radius: 3px; background: rgba(201,169,110,0.15); }
+  .progress-bar-inner { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--rust), var(--amber)); transition: width 0.4s ease; }
+  .kml-btn { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.05em; padding: 4px 9px; border-radius: 20px; border: 1px solid rgba(201,169,110,0.18); background: transparent; color: rgba(247,240,227,0.4); cursor: pointer; transition: all 0.18s; text-transform: uppercase; }
+  .kml-btn:hover { border-color: rgba(232,151,58,0.5); color: var(--amber); }
+  #kml-file-input { display: none; }
+
+  .main { display: flex; flex: 1; overflow: hidden; }
+
+  .sidebar { width: 305px; flex-shrink: 0; background: var(--sidebar); border-right: 1px solid rgba(201,169,110,0.1); display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-header { padding: 11px 15px 9px; border-bottom: 1px solid rgba(201,169,110,0.08); flex-shrink: 0; }
+  .sidebar-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+  .sidebar-count { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--sand); opacity: 0.5; letter-spacing: 0.08em; text-transform: uppercase; }
+  .visited-count { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--amber); letter-spacing: 0.06em; }
+  .search-box { width: 100%; background: rgba(201,169,110,0.08); border: 1px solid rgba(201,169,110,0.14); border-radius: 6px; padding: 6px 10px; font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--cream); outline: none; transition: border-color 0.2s; }
+  .search-box::placeholder { color: rgba(247,240,227,0.25); }
+  .search-box:focus { border-color: rgba(232,151,58,0.42); }
+  .sidebar-list { overflow-y: auto; flex: 1; padding: 4px 0 8px; }
+  .sidebar-list::-webkit-scrollbar { width: 3px; }
+  .sidebar-list::-webkit-scrollbar-thumb { background: rgba(201,169,110,0.16); border-radius: 2px; }
+  .state-group-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--sand); opacity: 0.4; padding: 12px 15px 4px; }
+  .sidebar-item { display: flex; align-items: center; gap: 8px; padding: 6px 15px; cursor: pointer; transition: background 0.13s; border-left: 2px solid transparent; }
+  .sidebar-item:hover { background: rgba(201,169,110,0.07); }
+  .sidebar-item.active { background: rgba(196,81,26,0.15); border-left-color: var(--rust); }
+  .sidebar-item.visited .item-name { opacity: 0.38; text-decoration: line-through; text-decoration-color: var(--amber); }
+  .sidebar-item.visited .item-dot { opacity: 0.3; }
+  .check-btn { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid rgba(201,169,110,0.28); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.18s; font-size: 9px; color: transparent; }
+  .check-btn:hover { border-color: var(--amber); }
+  .sidebar-item.visited .check-btn { background: var(--amber); border-color: var(--amber); color: var(--brown); }
+  .item-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .item-name { font-size: 12.5px; font-weight: 400; color: rgba(247,240,227,0.86); line-height: 1.3; flex: 1; }
+  .item-note-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); flex-shrink: 0; opacity: 0.75; display: none; }
+  .has-note .item-note-dot { display: block; }
+  .item-tag { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.5; margin-top: 1px; }
+
+  #map { flex: 1; }
+  .leaflet-tile-pane { filter: saturate(0.65) brightness(0.85) sepia(0.12); }
+
+  .leaflet-popup-content-wrapper { background: #2C1608 !important; border: 1px solid rgba(201,169,110,0.28) !important; border-radius: 10px !important; box-shadow: 0 8px 28px rgba(0,0,0,0.55) !important; padding: 0 !important; min-width: 210px; max-width: 255px; }
+  .leaflet-popup-content { margin: 0 !important; width: auto !important; }
+  .leaflet-popup-tip-container { display: none !important; }
+  .leaflet-popup-close-button { color: rgba(247,240,227,0.35) !important; font-size: 17px !important; top: 6px !important; right: 8px !important; padding: 0 !important; line-height: 1 !important; }
+  .leaflet-popup-close-button:hover { color: var(--cream) !important; }
+  .popup-inner { padding: 13px 15px 11px; }
+  .popup-badge { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-bottom: 5px; color: white; }
+  .popup-visited-line { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--amber); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px; }
+  .popup-name { font-family: 'Playfair Display', serif; font-size: 14px; font-weight: 700; color: var(--cream); line-height: 1.25; margin-bottom: 5px; }
+  .popup-snippet { font-size: 12px; color: rgba(247,240,227,0.55); line-height: 1.5; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .popup-note-hint { font-size: 11px; color: var(--sand); opacity: 0.75; margin-bottom: 7px; }
+  .popup-more { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: var(--amber); cursor: pointer; border: none; background: none; padding: 0; font-family: 'DM Sans', sans-serif; transition: opacity 0.15s; }
+  .popup-more:hover { opacity: 0.7; }
+
+  .detail-panel { position: absolute; bottom: 0; right: 0; width: 348px; max-height: 78vh; background: var(--panel); border-top: 1px solid rgba(201,169,110,0.2); border-left: 1px solid rgba(201,169,110,0.2); border-radius: 12px 0 0 0; z-index: 500; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.16,1,0.3,1); overflow: hidden; display: flex; flex-direction: column; }
+  .detail-panel.open { transform: translateY(0); }
+  .detail-top { padding: 15px 17px 11px; border-bottom: 1px solid rgba(201,169,110,0.09); flex-shrink: 0; }
+  .detail-top-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .detail-title-block { flex: 1; }
+  .detail-tag-badge { display: inline-block; font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-radius: 3px; margin-bottom: 6px; }
+  .detail-name { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 700; color: var(--cream); line-height: 1.2; margin-bottom: 3px; }
+  .detail-state { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--sand); opacity: 0.45; letter-spacing: 0.08em; text-transform: uppercase; }
+  .detail-visited-toggle { display: flex; align-items: center; gap: 5px; flex-shrink: 0; cursor: pointer; padding-top: 1px; }
+  .visited-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(201,169,110,0.32); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; font-size: 12px; color: transparent; }
+  .visited-check:hover { border-color: var(--amber); }
+  .visited-check.done { background: var(--amber); border-color: var(--amber); color: var(--brown); }
+  .visited-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--sand); opacity: 0.45; transition: color 0.2s, opacity 0.2s; }
+  .detail-visited-toggle:hover .visited-label { color: var(--amber); opacity: 1; }
+
+  .detail-body { padding: 12px 17px 15px; overflow-y: auto; flex: 1; }
+  .detail-body::-webkit-scrollbar { width: 3px; }
+  .detail-body::-webkit-scrollbar-thumb { background: rgba(201,169,110,0.15); border-radius: 2px; }
+  .detail-desc { font-size: 13px; color: rgba(247,240,227,0.7); line-height: 1.65; margin-bottom: 14px; }
+  .notes-section { margin-bottom: 14px; }
+  .notes-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sand); opacity: 0.5; margin-bottom: 6px; }
+  .notes-textarea { width: 100%; min-height: 70px; background: rgba(201,169,110,0.07); border: 1px solid rgba(201,169,110,0.14); border-radius: 7px; padding: 8px 10px; font-family: 'DM Sans', sans-serif; font-size: 13px; line-height: 1.5; color: var(--cream); resize: vertical; outline: none; transition: border-color 0.2s; }
+  .notes-textarea::placeholder { color: rgba(247,240,227,0.22); font-style: italic; }
+  .notes-textarea:focus { border-color: rgba(232,151,58,0.38); }
+  .notes-saved { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--amber); opacity: 0; letter-spacing: 0.06em; transition: opacity 0.3s; margin-top: 4px; }
+  .notes-saved.show { opacity: 0.8; }
+  .detail-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .action-btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: 6px; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; text-decoration: none; cursor: pointer; border: none; transition: all 0.15s; }
+  .btn-primary { background: var(--rust); color: white; }
+  .btn-primary:hover { background: var(--rust2); }
+  .btn-secondary { background: rgba(201,169,110,0.1); color: rgba(247,240,227,0.75); border: 1px solid rgba(201,169,110,0.16); }
+  .btn-secondary:hover { background: rgba(201,169,110,0.17); }
+  .close-btn { position: absolute; top: 12px; right: 13px; background: rgba(201,169,110,0.1); border: none; color: rgba(247,240,227,0.4); width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .close-btn:hover { background: rgba(201,169,110,0.2); color: var(--cream); }
+
+  /* ── Mobile sidebar toggle ───────────────── */
+  .sidebar-toggle { display: none; }
+
+  /* ── Mobile overlay ──────────────────────── */
+  .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 399; }
+  .sidebar-overlay.show { display: block; }
+
+  /* ── Mobile breakpoint ───────────────────── */
+  @media (max-width: 680px) {
+    header { padding: 0 12px; height: 50px; gap: 6px; }
+    .logo-sub { display: none; }
+    .logo-title { font-size: 17px; }
+    .header-center { display: none; }
+    .progress-label { font-size: 10px; }
+    .progress-bar-outer { width: 52px; }
+    .progress-wrap { gap: 5px; padding-left: 8px; }
+    .kml-btn { display: none; }
+
+    .sidebar-toggle {
+      display: flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
+      background: rgba(201,169,110,0.12); border: 1px solid rgba(201,169,110,0.2);
+      color: var(--sand); cursor: pointer; font-size: 16px;
+    }
+
+    .main { position: relative; }
+
+    .sidebar {
+      position: fixed; top: 50px; left: 0; bottom: 0;
+      width: 88vw; max-width: 340px;
+      z-index: 400;
+      transform: translateX(-100%);
+      transition: transform 0.28s cubic-bezier(0.16,1,0.3,1);
+      box-shadow: 4px 0 24px rgba(0,0,0,0.4);
+    }
+    .sidebar.open { transform: translateX(0); }
+
+    /* Filters moved inside sidebar on mobile */
+    .mobile-filters {
+      display: flex; flex-wrap: wrap; gap: 5px;
+      padding: 10px 15px 2px;
+      border-bottom: 1px solid rgba(201,169,110,0.08);
+    }
+
+    #map { width: 100vw; }
+
+    .detail-panel {
+      width: 100vw; max-height: 72vh;
+      border-left: none; border-radius: 14px 14px 0 0;
+      border-top: 2px solid rgba(201,169,110,0.25);
+    }
+
+    /* Larger touch targets */
+    .sidebar-item { padding: 9px 15px; }
+    .check-btn { width: 22px; height: 22px; font-size: 11px; }
+    .action-btn { padding: 10px 16px; font-size: 13px; }
+    .popup-more { font-size: 13px; padding: 4px 0; }
+  }
+
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <span class="logo-title">Route 66 — 2026</span>
+    <span class="logo-sub">Chicago → Santa Monica → SF</span>
+  </div>
+  <div class="header-center">
+    <button class="filter-pill active" onclick="setFilter('all',this)">All</button>
+    <button class="filter-pill" onclick="setFilter('food',this)">Food</button>
+    <button class="filter-pill" onclick="setFilter('sight',this)">Sights</button>
+    <button class="filter-pill" onclick="setFilter('nature',this)">Nature</button>
+    <button class="filter-pill" onclick="setFilter('shop',this)">Shop</button>
+    <button class="filter-pill" onclick="setFilter('coffee',this)">Drinks</button>
+    <button class="filter-pill" onclick="setFilter('rv',this)">RV</button>
+    <button class="filter-pill" onclick="setFilter('art',this)">Art</button>
+  </div>
+  <div class="header-right">
+    <button class="sidebar-toggle" onclick="toggleMobileSidebar()" title="Stops list">☰</button>
+    <div class="progress-wrap">
+      <span class="progress-label" id="prog-label">0 / 87 visited</span>
+      <div class="progress-bar-outer"><div class="progress-bar-inner" id="prog-bar" style="width:0%"></div></div>
+    </div>
+    <button class="kml-btn" onclick="document.getElementById('kml-file-input').click()">↑ Reload KML</button>
+    <input type="file" id="kml-file-input" accept=".kml" onchange="loadKML(this)">
+  </div>
+</header>
+
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileSidebar()"></div>
+<div class="main">
+  <div class="sidebar" id="sidebar">
+    <div class="mobile-filters" id="mobile-filters"></div>
+    <div class="sidebar-header">
+      <div class="sidebar-top-row">
+        <span class="sidebar-count" id="sidebar-count">87 stops</span>
+        <span class="visited-count" id="visited-count"></span>
+      </div>
+      <input class="search-box" type="text" placeholder="Search stops…" oninput="doSearch(this.value)">
+    </div>
+    <div class="sidebar-list" id="sidebar-list"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<div class="detail-panel" id="detail-panel">
+  <button class="close-btn" onclick="closeDetail()">✕</button>
+  <div class="detail-top">
+    <div class="detail-top-row">
+      <div class="detail-title-block">
+        <div class="detail-tag-badge" id="dp-badge"></div>
+        <div class="detail-name" id="dp-name"></div>
+        <div class="detail-state" id="dp-state"></div>
+      </div>
+      <div class="detail-visited-toggle" onclick="toggleVisitedFromPanel()">
+        <div class="visited-check" id="dp-visited-check"></div>
+        <span class="visited-label" id="dp-visited-label">Mark visited</span>
+      </div>
+    </div>
+  </div>
+  <div class="detail-body">
+    <div class="detail-desc" id="dp-desc"></div>
+    <div class="notes-section">
+      <div class="notes-label">Your notes</div>
+      <textarea class="notes-textarea" id="dp-notes" placeholder="How was it? What did you love? Anything to remember…" oninput="saveNote(this.value)"></textarea>
+      <div class="notes-saved" id="notes-saved">Saved ✓</div>
+    </div>
+    <div class="detail-actions" id="dp-actions"></div>
+  </div>
+</div>
+
+<script>
+const TAG_COLORS = {
+  food:   {bg:'#B84A15',dot:'#E06030'},
+  sight:  {bg:'#2E5F82',dot:'#5090BF'},
+  nature: {bg:'#2E6635',dot:'#50A060'},
+  shop:   {bg:'#6B3A6B',dot:'#9A60A0'},
+  coffee: {bg:'#5C3010',dot:'#A06840'},
+  rv:     {bg:'#1A4A6A',dot:'#3A80AA'},
+  art:    {bg:'#7A2840',dot:'#B06080'},
+};
+const TAG_LABELS = {food:'Food',sight:'Sight',nature:'Nature',shop:'Shop',coffee:'Drinks',rv:'RV',art:'Art'};
+const TAG_EMOJI  = {food:'🍔',sight:'📍',nature:'🌲',shop:'🛍',coffee:'☕',rv:'🚌',art:'🎨'};
+
+const PLACES = [
+  {state:'Illinois',tag:'rv',lat:41.9279855,lng:-87.8851977,name:'Cruise America RV Rental',desc:'Your RV pickup location — pick up by 1pm on April 25.'},
+  {state:'Illinois',tag:'sight',lat:41.8796847,lng:-87.6245428,name:'Route 66 Start of the Trail',desc:'The official starting point of Route 66 at Adams & Michigan Ave in Chicago.'},
+  {state:'Illinois',tag:'food',lat:41.8779176,lng:-87.6421428,name:"Lou Mitchell's",desc:"Diner just steps from the Route 66 starting marker. Known for pancakes and omelets — a classic first stop on the Mother Road."},
+  {state:'Illinois',tag:'food',lat:41.745566,lng:-87.939224,name:"Dell Rhea's Chicken Basket",desc:"Historic Rte66 restaurant with a fried chicken buffet, breakfast dishes, banana pudding. Shake-and-bake style chicken. Featured on Diners, Drive-Ins and Dives."},
+  {state:'Illinois',tag:'food',lat:41.8332671,lng:-87.7747613,name:"Henry's Drive-In",desc:'Chicago dogs with a historic neon sign — classic Chicago street food on the Route.'},
+  {state:'Illinois',tag:'food',lat:41.921934,lng:-87.6643512,name:"Pequod's Pizza",desc:'Famous deep dish with caramelized cheese crusties baked right into the cast-iron skillet crust.'},
+  {state:'Illinois',tag:'food',lat:39.7623995,lng:-89.6488399,name:'Cozy Dog Drive In',desc:'Springfield, IL — the alleged inventors of the corn dog, serving since 1946.'},
+  {state:'Illinois',tag:'coffee',lat:41.5416667,lng:-88.085,name:"Rich & Creamy",desc:'Old-timey ice cream shop in Joliet, IL.'},
+  {state:'Illinois',tag:'coffee',lat:41.8780235,lng:-87.6289114,name:'Garrett Popcorn Shops',desc:'Chicago institution — invented the iconic caramel + cheese popcorn combo. Multiple locations near the Route 66 start.'},
+  {state:'Illinois',tag:'food',lat:41.913435,lng:-87.6480552,name:'Alinea',desc:"Grant Achatz's 3-Michelin-star restaurant famous for the edible helium balloon dessert. If you're splurging anywhere in Chicago, this is the one."},
+  {state:'Illinois',tag:'sight',lat:41.5403151,lng:-88.0854101,name:"Dick's on 66",desc:'Has some original Route 66 bricks and artfully arranged old cars as an installation capturing the Route 66 vibe. (JoshTML rec)'},
+  {state:'Illinois',tag:'sight',lat:40.356228,lng:-89.1175738,name:'Funks Grove Maple Sirup Farm',desc:"A Route 66 institution since 1891. Pure maple sirup (yes, spelled sirup — intentional). A beloved roadside stop south of Bloomington."},
+  {state:'Illinois',tag:'sight',lat:38.6629213,lng:-89.9823174,name:"World's Largest Catsup Bottle",desc:'Collinsville, IL — a 1949 water tower painted to look like a Brooks catsup bottle. Quintessential roadside Americana.'},
+  {state:'Illinois',tag:'shop',lat:38.9604955,lng:-89.7646112,name:'Pink Elephant Antique Mall',desc:'Retro statues, a diner, and a massive antique shop with tons of vintage kitchen stuff. (JoshTML rec)'},
+  {state:'Illinois',tag:'sight',lat:40.1485928,lng:-89.3873118,name:"World's Largest Railsplitter Covered Wagon",desc:'Lincoln, IL — giant covered wagon with a giant Abe Lincoln holding a giant axe. Very Illinois.'},
+  {state:'Indiana',tag:'nature',lat:41.6532678,lng:-87.0524338,name:'Indiana Dunes National Park',desc:'Your first RV campsite — Dunewood Campground, site 42. Check-in 4/23, $15 refund on cancellation. Water, electric, dump, fire, picnic, shower, cell.'},
+  {state:'Missouri',tag:'nature',lat:38.6251269,lng:-90.1867504,name:'The Gateway Arch',desc:'Iconic 630-ft stainless steel arch on the St. Louis riverfront. Your 4/27 stop. You can ride a tram to the top for sweeping Mississippi River views.'},
+  {state:'Missouri',tag:'coffee',lat:38.5894255,lng:-90.307636,name:'Ted Drewes Frozen Custard',desc:'A St. Louis institution since 1930. Frozen custard so thick it is served upside down. The Concrete (mix-in) is the move. (JoshTML rec)'},
+  {state:'Missouri',tag:'food',lat:38.5810272,lng:-90.6604678,name:'Big Chief Roadhouse',desc:'Historic roadhouse restaurant with hearty American food. Great Route 66 atmosphere on the way out of St. Louis. (JoshTML liked it)'},
+  {state:'Missouri',tag:'food',lat:38.062464,lng:-91.4036367,name:"Rich's Famous Burgers",desc:'Burgers served inside a beautifully preserved historic gas station building. The setting is half the experience.'},
+  {state:'Missouri',tag:'food',lat:38.5936927,lng:-90.2269761,name:'Fourth City Barbecue',desc:'Texas brisket BBQ with a St. Louis twist. On Texas Monthly list of best BBQ outside TX. Note: may have moved — verify before visiting.'},
+  {state:'Missouri',tag:'coffee',lat:37.2301479,lng:-93.2874419,name:'Eurasia Coffee Co',desc:'Springfield, MO. Josh says the mochas are excellent — made with chocolate sourced from the shop directly across the street.'},
+  {state:'Missouri',tag:'sight',lat:37.2885922,lng:-93.3597158,name:'Fantastic Caverns',desc:"America's only ride-through cave — a jeep tram takes you through the entire system. No walking required. Just outside Springfield, MO."},
+  {state:'Missouri',tag:'sight',lat:37.1811025,lng:-93.297716,name:'Wonders of Wildlife Museum',desc:'Inside the Bass Pro flagship complex in Springfield. Giant aquarium, wildlife dioramas, immersive exhibits. (JoshTML rec)'},
+  {state:'Missouri',tag:'sight',lat:37.8287218,lng:-92.1053864,name:'Uranus Fudge Factory',desc:'Uranus, Missouri. Yes, really. Good fudge + great bathroom humor. Essential Route 66 kitsch. (JoshTML rec)'},
+  {state:'Missouri',tag:'sight',lat:37.1744041,lng:-94.3688659,name:'66 Drive-In Theatre',desc:"Carthage, MO. An actual operational drive-in on Route 66. Check their Facebook for showtimes — typically Fri–Sun."},
+  {state:'Missouri',tag:'sight',lat:37.8211939,lng:-92.1478637,name:'Route 66 Neon Sign Park',desc:'St. Robert, MO — a collection of restored vintage neon signs from closed Route 66 businesses. Great at dusk.'},
+  {state:'Missouri',tag:'sight',lat:38.4648176,lng:-90.8693381,name:'Old Sunset Motel',desc:'Classic old Route 66 motel sign — a beautiful preserved neon sign, great photo stop.'},
+  {state:'Missouri',tag:'sight',lat:37.1845865,lng:-93.7027483,name:'Spencer Station',desc:'A private owner is restoring this classic Route 66 stop. Exterior done, interiors in progress. Worth a slow drive-by.'},
+  {state:'Missouri',tag:'sight',lat:37.9779506,lng:-91.7215315,name:'Ozark Hillbilly / Mule Trading Post',desc:'Has a giant fun hillbilly mascot statue outside. Great photo op along the Ozark stretch.'},
+  {state:'Missouri',tag:'sight',lat:38.0374354,lng:-91.4692162,name:"World's 2nd Largest Rocker",desc:'Cuba, MO — a rocking chair 42 feet tall. Because why not.'},
+  {state:'Missouri',tag:'nature',lat:37.0324341,lng:-94.542058,name:'Grand Falls',desc:"Joplin, MO — Missouri's largest continuously flowing waterfall. Free, beautiful, and just off the route."},
+  {state:'Kansas',tag:'sight',lat:37.0803623,lng:-94.6388673,name:'Cars on the Route (Galena)',desc:'The most Cars movie-themed stop on the entire route. Galena, KS is one of the towns that directly inspired Radiator Springs.'},
+  {state:'Kansas',tag:'sight',lat:39.2025646,lng:-96.3053634,name:'OZ Museum (Wamego)',desc:'A full museum dedicated to Wizard of Oz. Surprisingly comprehensive collection.'},
+  {state:'Kansas',tag:'shop',lat:37.0751205,lng:-94.7027491,name:"Nelson's Old Riverton Store",desc:"1925 stone building with Rte66 souvenirs and a sandwich shop. Note: JoshTML says the sandwiches don't come with condiments."},
+  {state:'Oklahoma',tag:'sight',lat:36.1551375,lng:-95.989501,name:'Tulsa — Capital of Route 66',desc:"Your overnight stop 4/28–29. Known as the 'Capital of Route 66' — dozens of restored neon signs, Art Deco architecture, and Rte66 museums."},
+  {state:'Oklahoma',tag:'sight',lat:36.1938514,lng:-95.7329234,name:'Blue Whale of Catoosa',desc:'The most iconic single image of Route 66. A giant blue whale sculpture in a pond, built in the 1970s as a personal gift. Free, fun, unmissable.'},
+  {state:'Oklahoma',tag:'sight',lat:35.494198,lng:-97.5321529,name:'Milk Bottle Grocery',desc:'OKC — a tiny triangular building with an enormous milk bottle on top. Great photo op.'},
+  {state:'Oklahoma',tag:'sight',lat:35.4119992,lng:-99.4368418,name:'National Route 66 Museum',desc:'Elk City, OK — one of the definitive Route 66 museums. Multi-building complex with a Route 66 village recreation.'},
+  {state:'Oklahoma',tag:'food',lat:35.7487988,lng:-96.6545073,name:'Rock Cafe (Stroud)',desc:"Sally from Pixar's Cars was based on the owner, Dawn Welch. Iconic Rte66 stop with diner food, solid desserts, and real Route 66 history."},
+  {state:'Oklahoma',tag:'food',lat:36.1,lng:-96.0,name:'The Butcher BBQ Stand',desc:'Josh and Pops both liked this BBQ spot in the Tulsa area.'},
+  {state:'Oklahoma',tag:'food',lat:35.5306217,lng:-97.5343807,name:"Tucker's Onion Burgers",desc:"Onion burgers are an Oklahoma original — thin beef patty pressed hard onto caramelized onions. Multiple OKC locations. (A+K rec)"},
+  {state:'Oklahoma',tag:'food',lat:35.4743927,lng:-97.5446388,name:'Edge Craft Barbecue',desc:'Oklahoma City. Ranked #9 on Texas Monthly best BBQ outside of Texas. That is not a small thing.'},
+  {state:'Oklahoma',tag:'food',lat:35.5038943,lng:-97.5347616,name:'Cafe Kacao',desc:'OKC. Latin American breakfast with dessert-style pancake stacks. Great brunch stop. (A+K rec)'},
+  {state:'Oklahoma',tag:'food',lat:35.4775366,lng:-97.5183885,name:"The Hall's Pizza Kitchen",desc:'OKC. Fancy-style pizza with good ingredients. (A+K rec)'},
+  {state:'Oklahoma',tag:'coffee',lat:35.658277,lng:-97.33548,name:'Pops 66 (Arcadia)',desc:'700+ varieties of soda including flavors you have never heard of. Diner food is reportedly just okay.'},
+  {state:'Oklahoma',tag:'coffee',lat:36.9331888,lng:-94.8777752,name:'Dairy King',desc:'Route 66 cookies near the Kansas–Oklahoma border.'},
+  {state:'Oklahoma',tag:'shop',lat:35.477505,lng:-97.51435,name:'Shop Good (OKC)',desc:'Big gift shop with thoughtful homeware and cute local goods. (A+K rec)'},
+  {state:'Oklahoma',tag:'art',lat:35.477265,lng:-97.513356,name:'Factory Obscura: Mix-Tape',desc:"OKC's answer to Meow Wolf — entirely local artists. The concept: the emotional journey of making a mix tape. (A+K rec)"},
+  {state:'Texas',tag:'sight',lat:35.1872366,lng:-101.9870486,name:'Cadillac Ranch',desc:'Ten Cadillacs half-buried nose-down in a field, plastered in decades of spray paint. BRING YOUR OWN CAN — anyone can add to it. Free and open 24/7.'},
+  {state:'Texas',tag:'sight',lat:35.1932158,lng:-101.7716357,name:'Slug Bug Ranch',desc:'Same concept as Cadillac Ranch but with VW Beetles. Right near the Big Texan RV Ranch.'},
+  {state:'Texas',tag:'sight',lat:35.2267118,lng:-100.2488491,name:'U Drop Inn Cafe (Shamrock)',desc:"The building was the direct inspiration for Ramone's House of Body Art in Cars. A functioning cafe with burritos and sandwiches."},
+  {state:'Texas',tag:'sight',lat:35.2711371,lng:-102.6728752,name:'Midpoint of Route 66',desc:'Adrian, TX — the exact geographic midpoint of Route 66. Equidistant from Chicago and Santa Monica. A genuine milestone.'},
+  {state:'Texas',tag:'coffee',lat:35.270672,lng:-102.6727961,name:'Midpoint Cafe (Adrian)',desc:"Right at the midpoint marker. Famous for their 'ugly crust pies' — intentionally rustic. Order a slice."},
+  {state:'Texas',tag:'sight',lat:35.2460441,lng:-102.4291232,name:'Milburn-Price Culture Museum',desc:'McLean, TX — print your own postcard on a working 1800s letterpress. Genuinely hands-on for $2. (JoshTML rec)'},
+  {state:'Texas',tag:'rv',lat:35.1942755,lng:-101.7728831,name:'Big Texan RV Ranch',desc:'Amarillo — owned by the famous Big Texan Steak Ranch. Free shuttle to the restaurant. Large laundry facility.'},
+  {state:'New Mexico',tag:'nature',lat:32.7872403,lng:-106.3256816,name:'White Sands National Park',desc:'Your major detour on 5/1. 275 sq miles of pure white gypsum sand dunes. Otherworldly. Go early morning or evening for best light and temps.'},
+  {state:'New Mexico',tag:'sight',lat:35.4251626,lng:-108.315986,name:'Continental Divide',desc:'Where Route 66 crosses the divide — precipitation east flows to the Atlantic/Gulf, west flows to the Pacific. Trading post and sign here.'},
+  {state:'New Mexico',tag:'rv',lat:35.059762,lng:-106.810187,name:'Enchanted Trails RV Park',desc:'Albuquerque area RV park with retro Route 66 displays and vintage trailers on site.'},
+  {state:'New Mexico',tag:'food',lat:35.0821544,lng:-106.6306872,name:'66 Diner (Albuquerque)',desc:'Quintessential 1950s diner with a New Mexico twist — nearly everything has an option for Hatch green chiles. Order something with green chile.'},
+  {state:'New Mexico',tag:'food',lat:35.0875936,lng:-106.6615821,name:'Dog House Drive In',desc:"Albuquerque's most famous chili dog spot. Featured in Breaking Bad and Better Call Saul. Not actually sketchy IRL. (JoshTML: really liked it)"},
+  {state:'New Mexico',tag:'food',lat:32.6655556,lng:-107.1536111,name:"Sparky's Burgers BBQ & Espresso",desc:'Hatch, NM — in the heart of Hatch green chile country. Burgers and BBQ with the freshest chiles you will find anywhere.'},
+  {state:'New Mexico',tag:'sight',lat:34.940447,lng:-104.673239,name:'Blue Hole (Santa Rosa)',desc:'A perfectly circular 60-ft wide natural spring pool, consistently 61°F. Worth a quick dip in late April.'},
+  {state:'Arizona',tag:'nature',lat:35.065931,lng:-109.78204,name:'Petrified Forest National Park',desc:'Ancient trees turned to colorful crystal over 225 million years. Route 66 passes right through the park.'},
+  {state:'Arizona',tag:'nature',lat:36.2678855,lng:-112.3535253,name:'Grand Canyon National Park',desc:'Your major detour on 5/3. South Rim is ~90 min each way from Holbrook. Allow a full day. Grand Canyon Village, Mather Point, Bright Angel Trail.'},
+  {state:'Arizona',tag:'sight',lat:35.0234722,lng:-110.6980556,name:"Standin' on the Corner Park (Winslow)",desc:"The Eagles' 'Take It Easy' lyric immortalized in a park. Features the famous Route 66 Arizona ground mural. (JoshTML rec)"},
+  {state:'Arizona',tag:'shop',lat:34.9680574,lng:-110.430403,name:'Jack Rabbit Trading Post',desc:'Roadside souvenir shop with a giant jackrabbit statue. Famous for its yellow jackrabbit billboard signs that appear hundreds of miles before.'},
+  {state:'Arizona',tag:'sight',lat:35.3255608,lng:-112.8774057,name:'Seligman, AZ',desc:"The 'Birthplace of Historic Route 66' — Angel Delgadillo led the campaign to protect the route. Heavily inspired the movie Cars."},
+  {state:'Arizona',tag:'shop',lat:35.3261194,lng:-112.8735905,name:"Angel & Vilma Delgadillo's Gift Shop",desc:'Still run by Angel family. The man who saved Route 66 — stop in, sign the guest book, buy something. One of the most meaningful stops on the whole route.'},
+  {state:'Arizona',tag:'food',lat:35.326065,lng:-112.872988,name:"Delgadillo's Snow Cap",desc:"Known for legendary chaotic humor from staff, excellent milkshakes, and a vintage fast food vibe. Do not miss."},
+  {state:'Arizona',tag:'sight',lat:35.0277544,lng:-111.0221934,name:'Meteor Crater Natural Landmark',desc:"The world's best-preserved meteorite impact crater — 4,000 ft wide, 550 ft deep. $29/person. Dramatic in person."},
+  {state:'Arizona',tag:'sight',lat:35.0261601,lng:-114.383179,name:'Oatman, AZ',desc:'A wild west ghost town with free-roaming wild burros on the main street. Gunfight reenactments on weekends.'},
+  {state:'Arizona',tag:'sight',lat:35.1890806,lng:-114.0586667,name:'Powerhouse Visitor Center (Kingman)',desc:'One of the biggest Route 66 museums. Czech Route 66 passport sold here. (JoshTML rec)'},
+  {state:'Arizona',tag:'sight',lat:35.1911659,lng:-114.0336227,name:'El Trovatore Motel (Kingman)',desc:"Claims to have the world's longest Route 66 map painted on its exterior. Great photo opportunity."},
+  {state:'Arizona',tag:'shop',lat:35.326156,lng:-112.8733132,name:'Route 66 Road Relics (Seligman)',desc:'Vintage Route 66 memorabilia, antiques, and collectibles. Right next to the Snow Cap in Seligman.'},
+  {state:'Arizona',tag:'coffee',lat:35.1973826,lng:-111.6482108,name:'Firecreek Coffee Company (Flagstaff)',desc:'Arizona-based specialty coffee chain with fun seasonal flavors. Good stop on your Flagstaff day. (JoshTML rec)'},
+  {state:'California',tag:'sight',lat:34.6902649,lng:-117.3398237,name:"Elmer's Bottle Tree Ranch",desc:'Oro Grande, CA. Folk artist Elmer Long built hundreds of steel trees with glass bottles over decades. Free, always open. Photogenic and haunting.'},
+  {state:'California',tag:'sight',lat:34.8957957,lng:-117.0172826,name:'Barstow',desc:'Route 66 mural hub. High concentration of Rte66 murals and the Route 66 Mother Road Museum.'},
+  {state:'California',tag:'nature',lat:33.873415,lng:-115.9009923,name:'Joshua Tree National Park',desc:'Your detour on 5/4. Surreal desert landscape with twisted Joshua trees and massive granite boulder formations. Skull Rock, Hidden Valley, Cholla Cactus Garden.'},
+  {state:'California',tag:'nature',lat:36.5053891,lng:-117.0794078,name:'Death Valley National Park',desc:"Your detour on 5/5. Note: Death Valley is north of Barstow while Joshua Tree is south — sequence carefully. Badwater Basin, Artist's Palette, Zabriskie Point."},
+  {state:'California',tag:'nature',lat:36.4905655,lng:-121.1824925,name:'Pinnacles National Park',desc:'On your return leg to SF (5/7). Volcanic spires, talus caves, and California condors. About 90 min south of San Jose.'},
+  {state:'California',tag:'sight',lat:34.0082821,lng:-118.4987585,name:'Santa Monica Pier',desc:"The end of the trail — the official Route 66 terminus. Find the 'End of the Trail' sign on the pier. Take the photo. You made it."},
+  {state:'California',tag:'food',lat:34.129008,lng:-117.849751,name:'The Donut Man (Glendora)',desc:'Famous for strawberry-stuffed donuts. Peak strawberry season in early May means this is perfectly timed. (JoshTML rec)'},
+  {state:'California',tag:'coffee',lat:34.1160867,lng:-118.1505986,name:'Fair Oaks Pharmacy (Pasadena)',desc:'An operating 1915 soda fountain pharmacy. Counter seating, egg creams, phosphate sodas, sundaes. Time capsule. (JoshTML rec)'},
+  {state:'California',tag:'rv',lat:34.031754,lng:-118.4960043,name:'Goodies (Santa Monica)',desc:'Pickup location for your ladder (noted in your KML).'},
+  {state:'California',tag:'rv',lat:37.5253785,lng:-121.9954867,name:'Cruise America RV Dropoff (Newark)',desc:'Your RV return point — drop off May 9, 8am–11am. Newark, CA (near SF).'},
+];
+
+const routeCoords = [
+  [41.9279855,-87.8851977],[41.8796847,-87.6245428],[41.6532678,-87.0524338],
+  [38.6251269,-90.1867504],[38.5894255,-90.307636],[37.2885922,-93.3597158],
+  [37.1811025,-93.297716],[37.0324341,-94.542058],[37.0803623,-94.6388673],
+  [36.1551375,-95.989501],[36.1938514,-95.7329234],[35.658277,-97.33548],
+  [35.4775366,-97.5183885],[35.5306217,-97.5343807],[35.7487988,-96.6545073],
+  [35.4119992,-99.4368418],[35.2711371,-102.6728752],[35.1872366,-101.9870486],
+  [35.2267118,-100.2488491],[35.0875936,-106.6615821],[35.0821544,-106.6306872],
+  [35.4251626,-108.315986],[35.065931,-109.78204],[35.0234722,-110.6980556],
+  [35.3255608,-112.8774057],[35.1890806,-114.0586667],[35.0261601,-114.383179],
+  [34.6902649,-117.3398237],[34.8957957,-117.0172826],[34.0082821,-118.4987585],
+  [36.4905655,-121.1824925],[37.5253785,-121.9954867],
+];
+
+let map, activeFilter='all', searchTerm='', markers=[], activeIdx=null, activePopup=null;
+let visited={}, notes={}, saveTimer=null;
+
+function loadState() {
+  try { visited=JSON.parse(localStorage.getItem('r66_visited')||'{}'); } catch(e){visited={};}
+  try { notes=JSON.parse(localStorage.getItem('r66_notes')||'{}'); } catch(e){notes={};}
+}
+function saveVisited() { try{localStorage.setItem('r66_visited',JSON.stringify(visited));}catch(e){} }
+function saveNotes()   { try{localStorage.setItem('r66_notes',JSON.stringify(notes));}catch(e){} }
+function getVisitedCount() { return Object.values(visited).filter(Boolean).length; }
+
+function updateProgress() {
+  const v=getVisitedCount(), t=PLACES.length;
+  document.getElementById('prog-label').textContent=`${v} / ${t} visited`;
+  document.getElementById('prog-bar').style.width=(t?Math.round(v/t*100):0)+'%';
+  document.getElementById('visited-count').textContent=v>0?`${v} done`:'';
+}
+
+function initMap() {
+  loadState();
+  map=L.map('map',{zoomControl:false}).setView([37.5,-98.5],5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19,subdomains:'abcd'}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.polyline(routeCoords,{color:'#E8973A',weight:2.5,opacity:0.6,dashArray:'6 4'}).addTo(map);
+  buildMarkers(); buildSidebar(); updateProgress();
+}
+
+function getTagColor(tag){return TAG_COLORS[tag]||TAG_COLORS.sight;}
+
+function markerHtml(p,i){
+  const tc=getTagColor(p.tag);
+  const isV=visited[i];
+  const bg=isV?'#4A3820':tc.bg;
+  const em=isV?'✓':TAG_EMOJI[p.tag];
+  return `<div style="width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${bg};border:2px solid rgba(0,0,0,0.28);box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;opacity:${isV?0.45:1};transition:transform 0.18s;"><span style="transform:rotate(45deg);font-size:${isV?'10':'9'}px">${em}</span></div>`;
+}
+
+function buildMarkers(){
+  markers.forEach(m=>m.remove()); markers=[];
+  PLACES.forEach((p,i)=>{
+    const icon=L.divIcon({className:'',html:markerHtml(p,i),iconSize:[24,24],iconAnchor:[12,24],popupAnchor:[0,-26]});
+    const marker=L.marker([p.lat,p.lng],{icon});
+    marker.on('click',()=>showPopup(i));
+    marker.addTo(map); markers.push(marker);
+  });
+}
+
+function refreshMarker(i){
+  markers[i].setIcon(L.divIcon({className:'',html:markerHtml(PLACES[i],i),iconSize:[24,24],iconAnchor:[12,24],popupAnchor:[0,-26]}));
+}
+
+function showPopup(i){
+  const p=PLACES[i]; const tc=getTagColor(p.tag);
+  activeIdx=i;
+  document.querySelectorAll('.sidebar-item').forEach(el=>el.classList.remove('active'));
+  const si=document.getElementById(`si-${i}`);
+  if(si){si.classList.add('active');si.scrollIntoView({block:'nearest',behavior:'smooth'});}
+  const snippet=(p.desc||'').slice(0,85)+((p.desc||'').length>85?'…':'');
+  const vLine=visited[i]?'<div class="popup-visited-line">✓ Visited</div>':'';
+  const nHint=notes[i]&&notes[i].trim()?'<div class="popup-note-hint">📝 Has notes</div>':'';
+  const html=`<div class="popup-inner"><div class="popup-badge" style="background:${tc.bg}">${TAG_LABELS[p.tag]}</div>${vLine}<div class="popup-name">${p.name}</div><div class="popup-snippet">${snippet}</div>${nHint}<button class="popup-more" onclick="expandDetail(${i})">Details &amp; notes →</button></div>`;
+  if(activePopup)map.closePopup(activePopup);
+  activePopup=L.popup({closeButton:true,className:'r66-popup',offset:[0,-4]}).setLatLng([p.lat,p.lng]).setContent(html).openOn(map);
+  map.panTo([p.lat,p.lng],{animate:true,duration:0.5});
+}
+
+function expandDetail(i){
+  const p=PLACES[i]; const tc=getTagColor(p.tag);
+  if(activePopup){map.closePopup(activePopup);activePopup=null;}
+  activeIdx=i;
+  document.getElementById('dp-badge').textContent=TAG_LABELS[p.tag];
+  document.getElementById('dp-badge').style.cssText=`background:${tc.bg};color:white;display:inline-block;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;padding:3px 8px;border-radius:3px;margin-bottom:6px;`;
+  document.getElementById('dp-name').textContent=p.name;
+  document.getElementById('dp-state').textContent=p.state;
+  document.getElementById('dp-desc').textContent=p.desc||'';
+  document.getElementById('dp-notes').value=notes[i]||'';
+  document.getElementById('notes-saved').classList.remove('show');
+  syncVisitedUI(i);
+  const gm=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name+' '+p.state)}`;
+  const gs=`https://www.google.com/search?q=${encodeURIComponent(p.name+' Route 66')}`;
+  document.getElementById('dp-actions').innerHTML=`<a href="${gm}" target="_blank" class="action-btn btn-primary">Open in Maps</a><a href="${gs}" target="_blank" class="action-btn btn-secondary">Google</a>`;
+  document.getElementById('detail-panel').classList.add('open');
+}
+
+function syncVisitedUI(i){
+  const chk=document.getElementById('dp-visited-check');
+  const lbl=document.getElementById('dp-visited-label');
+  if(visited[i]){
+    chk.classList.add('done');chk.textContent='✓';
+    lbl.textContent='Visited';lbl.style.color='var(--amber)';lbl.style.opacity='1';
+  } else {
+    chk.classList.remove('done');chk.textContent='';
+    lbl.textContent='Mark visited';lbl.style.color='';lbl.style.opacity='';
+  }
+}
+
+function toggleVisitedFromPanel(){
+  if(activeIdx===null)return;
+  visited[activeIdx]=!visited[activeIdx];
+  saveVisited(); refreshMarker(activeIdx);
+  syncVisitedUI(activeIdx); buildSidebar(); updateProgress();
+}
+
+function saveNote(val){
+  if(activeIdx===null)return;
+  notes[activeIdx]=val; saveNotes();
+  if(saveTimer)clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    const el=document.getElementById('notes-saved');
+    el.classList.add('show');
+    setTimeout(()=>el.classList.remove('show'),1800);
+  },600);
+  const si=document.getElementById(`si-${activeIdx}`);
+  if(si)si.classList.toggle('has-note',!!val.trim());
+}
+
+function buildSidebar(){
+  const list=document.getElementById('sidebar-list'); list.innerHTML='';
+  const srch=searchTerm.toLowerCase();
+  const groups={}; let total=0;
+  PLACES.forEach((p,i)=>{
+    if(activeFilter!=='all'&&p.tag!==activeFilter)return;
+    if(srch&&!p.name.toLowerCase().includes(srch)&&!(p.desc||'').toLowerCase().includes(srch))return;
+    if(!groups[p.state])groups[p.state]=[];
+    groups[p.state].push({p,i}); total++;
+  });
+  document.getElementById('sidebar-count').textContent=`${total} stop${total!==1?'s':''}`;
+  ['Illinois','Indiana','Missouri','Kansas','Oklahoma','Texas','New Mexico','Arizona','California'].forEach(state=>{
+    if(!groups[state])return;
+    const lbl=document.createElement('div');
+    lbl.className='state-group-label';lbl.textContent=state;list.appendChild(lbl);
+    groups[state].forEach(({p,i})=>{
+      const tc=getTagColor(p.tag);
+      const isV=visited[i]; const hasN=!!(notes[i]||'').trim();
+      const item=document.createElement('div');
+      item.className='sidebar-item'+(i===activeIdx?' active':'')+(isV?' visited':'')+(hasN?' has-note':'');
+      item.id=`si-${i}`;
+      item.innerHTML=`<div class="check-btn">${isV?'✓':''}</div><div class="item-dot" style="background:${tc.dot}"></div><div style="flex:1;min-width:0"><div class="item-name">${p.name}</div><div class="item-tag" style="color:${tc.dot}">${TAG_LABELS[p.tag]}</div></div><div class="item-note-dot"></div>`;
+      item.querySelector('.check-btn').addEventListener('click',e=>{
+        e.stopPropagation();
+        visited[i]=!visited[i]; saveVisited(); refreshMarker(i);
+        if(activeIdx===i)syncVisitedUI(i);
+        buildSidebar(); updateProgress();
+      });
+      item.addEventListener('click',()=>{showPopup(i);closeMobileSidebar();});
+      list.appendChild(item);
+    });
+  });
+}
+
+function closeDetail(){
+  document.getElementById('detail-panel').classList.remove('open');
+  document.querySelectorAll('.sidebar-item').forEach(el=>el.classList.remove('active'));
+  activeIdx=null;
+}
+
+function setFilter(f,btn){
+  activeFilter=f;
+  document.querySelectorAll('.filter-pill').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll(`button.filter-pill`).forEach(b=>{ if(b.textContent.toLowerCase().replace(' ','')===f||(f==='all'&&b.textContent==='All')) b.classList.add('active'); });
+  btn.classList.add('active'); buildSidebar();
+}
+
+function doSearch(val){searchTerm=val;buildSidebar();}
+
+function loadKML(input){
+  const file=input.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const kml=new DOMParser().parseFromString(e.target.result,'text/xml');
+    const newPlaces=[];
+    kml.querySelectorAll('Placemark').forEach(pm=>{
+      const name=(pm.querySelector('name')?.textContent||'').trim();
+      const desc=(pm.querySelector('description')?.textContent||'').trim();
+      const coords=pm.querySelector('coordinates')?.textContent?.trim();
+      if(!coords)return;
+      const [lng,lat]=coords.split(',').map(Number);
+      if(isNaN(lat)||isNaN(lng))return;
+      const folder=pm.closest('Folder');
+      const state=(folder?.querySelector('n')?.textContent||folder?.querySelector('name')?.textContent||'Unknown').trim();
+      const su=pm.querySelector('styleUrl')?.textContent||'';
+      let tag='sight';
+      if(su.includes('FFD600'))tag='food';
+      else if(su.includes('9C27B0'))tag='coffee';
+      else if(su.includes('097138'))tag='nature';
+      else if(su.includes('0288D1'))tag='rv';
+      else if(su.includes('FF5252'))tag='shop';
+      else if(su.includes('1A237E'))tag='art';
+      newPlaces.push({state,tag,lat,lng,name,desc});
+    });
+    if(newPlaces.length){
+      PLACES.length=0;newPlaces.forEach(p=>PLACES.push(p));
+      buildMarkers();buildSidebar();closeDetail();updateProgress();
+      alert(`Loaded ${newPlaces.length} stops from KML`);
+    }
+  };
+  reader.readAsText(file);input.value='';
+}
+
+// ── Mobile sidebar ────────────────────────────
+function toggleMobileSidebar(){
+  const sb=document.getElementById('sidebar');
+  const ov=document.getElementById('sidebar-overlay');
+  sb.classList.toggle('open');
+  ov.classList.toggle('show');
+}
+
+function closeMobileSidebar(){
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').classList.remove('show');
+}
+
+function buildMobileFilters(){
+  const wrap=document.getElementById('mobile-filters');
+  if(!wrap)return;
+  const tags=[['all','All'],['food','Food'],['sight','Sights'],['nature','Nature'],['shop','Shop'],['coffee','Drinks'],['rv','RV'],['art','Art']];
+  wrap.innerHTML=tags.map(([f,l])=>`<button class="filter-pill${activeFilter===f?' active':''}" onclick="setFilter('${f}',this)">${l}</button>`).join('');
+}
+
+window.addEventListener('load',()=>{initMap();buildMobileFilters();});
+</script>
+</body>
+</html>
