@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
     --cream:   #F7F0E3;
@@ -127,6 +128,66 @@
   .close-btn { position: absolute; top: 12px; right: 13px; background: rgba(201,169,110,0.1); border: none; color: rgba(247,240,227,0.4); width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
   .close-btn:hover { background: rgba(201,169,110,0.2); color: var(--cream); }
 
+  /* ── PIN overlay ─────────────────────────── */
+  #pin-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: var(--header);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 0;
+  }
+  #pin-overlay.hidden { display: none; }
+  .pin-box {
+    background: var(--sidebar);
+    border: 1px solid rgba(201,169,110,0.2);
+    border-radius: 16px; padding: 36px 40px;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+    max-width: 320px; width: 90%;
+  }
+  .pin-title {
+    font-family: 'Playfair Display', serif; font-size: 22px;
+    font-weight: 700; color: var(--amber); text-align: center;
+  }
+  .pin-sub {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    color: var(--sand); opacity: 0.6; letter-spacing: 0.06em;
+    text-align: center; margin-top: -12px;
+  }
+  .pin-dots {
+    display: flex; gap: 12px; margin: 4px 0;
+  }
+  .pin-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid rgba(201,169,110,0.3);
+    background: transparent; transition: all 0.15s;
+  }
+  .pin-dot.filled { background: var(--amber); border-color: var(--amber); }
+  .pin-keypad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%;
+  }
+  .pin-key {
+    background: rgba(201,169,110,0.08);
+    border: 1px solid rgba(201,169,110,0.15);
+    border-radius: 10px; color: var(--cream);
+    font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 300;
+    padding: 14px 0; cursor: pointer; transition: all 0.15s; text-align: center;
+  }
+  .pin-key:hover { background: rgba(201,169,110,0.18); border-color: rgba(201,169,110,0.35); }
+  .pin-key:active { transform: scale(0.94); }
+  .pin-key.wide { grid-column: span 2; font-size: 14px; letter-spacing: 0.04em; }
+  .pin-error {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    color: #E06060; letter-spacing: 0.06em; opacity: 0;
+    transition: opacity 0.2s; height: 14px;
+  }
+  .pin-error.show { opacity: 1; }
+  .sync-indicator {
+    font-family: 'DM Mono', monospace; font-size: 9px;
+    color: var(--sand); opacity: 0; letter-spacing: 0.06em;
+    transition: opacity 0.3s; position: fixed; bottom: 12px; right: 16px;
+    z-index: 600;
+  }
+  .sync-indicator.show { opacity: 0.6; }
+
   /* ── Mobile sidebar toggle ───────────────── */
   .sidebar-toggle { display: none; }
 
@@ -214,6 +275,35 @@
     <input type="file" id="kml-file-input" accept=".kml" onchange="loadKML(this)">
   </div>
 </header>
+
+<!-- PIN overlay -->
+<div id="pin-overlay">
+  <div class="pin-box">
+    <div class="pin-title">Route 66 — 2026</div>
+    <div class="pin-sub">Enter PIN to continue</div>
+    <div class="pin-dots">
+      <div class="pin-dot" id="pd0"></div>
+      <div class="pin-dot" id="pd1"></div>
+      <div class="pin-dot" id="pd2"></div>
+      <div class="pin-dot" id="pd3"></div>
+    </div>
+    <div class="pin-error" id="pin-error">Incorrect PIN</div>
+    <div class="pin-keypad">
+      <button class="pin-key" onclick="pinKey('1')">1</button>
+      <button class="pin-key" onclick="pinKey('2')">2</button>
+      <button class="pin-key" onclick="pinKey('3')">3</button>
+      <button class="pin-key" onclick="pinKey('4')">4</button>
+      <button class="pin-key" onclick="pinKey('5')">5</button>
+      <button class="pin-key" onclick="pinKey('6')">6</button>
+      <button class="pin-key" onclick="pinKey('7')">7</button>
+      <button class="pin-key" onclick="pinKey('8')">8</button>
+      <button class="pin-key" onclick="pinKey('9')">9</button>
+      <button class="pin-key wide" onclick="pinClear()">Clear</button>
+      <button class="pin-key" onclick="pinKey('0')">0</button>
+    </div>
+  </div>
+</div>
+<div class="sync-indicator" id="sync-indicator">Syncing…</div>
 
 <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileSidebar()"></div>
 <div class="main">
@@ -373,15 +463,75 @@ const routeCoords = [
   [36.4905655,-121.1824925],[37.5253785,-121.9954867],
 ];
 
-let map, activeFilter='all', searchTerm='', markers=[], activeIdx=null, activePopup=null;
-let visited={}, notes={}, saveTimer=null;
+// ── Supabase config ───────────────────────────
+const SUPA_URL = 'https://rntkgemylnuylidlwscm.supabase.co';
+const SUPA_KEY = 'sb_publishable_CSpQZA7xU5wOA0_of_mllQ_QJfOtYEG';
+const CORRECT_PIN = '1836';
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
 
-function loadState() {
-  try { visited=JSON.parse(localStorage.getItem('r66_visited')||'{}'); } catch(e){visited={};}
-  try { notes=JSON.parse(localStorage.getItem('r66_notes')||'{}'); } catch(e){notes={};}
+// ── PIN ───────────────────────────────────────
+let pinEntry = '';
+function pinKey(d) {
+  if (pinEntry.length >= 4) return;
+  pinEntry += d;
+  document.getElementById('pd' + (pinEntry.length - 1)).classList.add('filled');
+  if (pinEntry.length === 4) {
+    setTimeout(() => {
+      if (pinEntry === CORRECT_PIN) {
+        document.getElementById('pin-overlay').classList.add('hidden');
+        sessionStorage.setItem('r66_auth', '1');
+        startApp();
+      } else {
+        document.getElementById('pin-error').classList.add('show');
+        [0,1,2,3].forEach(i => document.getElementById('pd'+i).classList.remove('filled'));
+        pinEntry = '';
+        setTimeout(() => document.getElementById('pin-error').classList.remove('show'), 1800);
+      }
+    }, 120);
+  }
 }
-function saveVisited() { try{localStorage.setItem('r66_visited',JSON.stringify(visited));}catch(e){} }
-function saveNotes()   { try{localStorage.setItem('r66_notes',JSON.stringify(notes));}catch(e){} }
+function pinClear() {
+  pinEntry = '';
+  [0,1,2,3].forEach(i => document.getElementById('pd'+i).classList.remove('filled'));
+  document.getElementById('pin-error').classList.remove('show');
+}
+
+// ── State ─────────────────────────────────────
+let map, activeFilter='all', searchTerm='', markers=[], activeIdx=null, activePopup=null;
+let visited={}, notes={}, saveTimer=null, syncTimer=null;
+
+function showSync() {
+  const el = document.getElementById('sync-indicator');
+  el.classList.add('show');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+// ── Supabase helpers ──────────────────────────
+async function dbGet(key) {
+  const { data } = await sb.from('trip_data').select('value').eq('key', key).single();
+  return data ? data.value : null;
+}
+async function dbSet(key, value) {
+  await sb.from('trip_data').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+}
+
+async function loadState() {
+  try {
+    const [v, n] = await Promise.all([dbGet('visited'), dbGet('notes')]);
+    visited = v ? JSON.parse(v) : {};
+    notes   = n ? JSON.parse(n) : {};
+  } catch(e) { visited={}; notes={}; }
+}
+async function saveVisited() {
+  showSync();
+  await dbSet('visited', JSON.stringify(visited));
+}
+async function saveNotes() {
+  showSync();
+  await dbSet('notes', JSON.stringify(notes));
+}
+
 function getVisitedCount() { return Object.values(visited).filter(Boolean).length; }
 
 function updateProgress() {
@@ -391,13 +541,19 @@ function updateProgress() {
   document.getElementById('visited-count').textContent=v>0?`${v} done`:'';
 }
 
+async function startApp() {
+  await loadState();
+  initMap();
+  buildMobileFilters();
+  updateProgress();
+}
+
 function initMap() {
-  loadState();
   map=L.map('map',{zoomControl:false}).setView([37.5,-98.5],5);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19,subdomains:'abcd'}).addTo(map);
   L.control.zoom({position:'bottomright'}).addTo(map);
   L.polyline(routeCoords,{color:'#E8973A',weight:2.5,opacity:0.6,dashArray:'6 4'}).addTo(map);
-  buildMarkers(); buildSidebar(); updateProgress();
+  buildMarkers(); buildSidebar();
 }
 
 function getTagColor(tag){return TAG_COLORS[tag]||TAG_COLORS.sight;}
@@ -592,7 +748,14 @@ function buildMobileFilters(){
   wrap.innerHTML=tags.map(([f,l])=>`<button class="filter-pill${activeFilter===f?' active':''}" onclick="setFilter('${f}',this)">${l}</button>`).join('');
 }
 
-window.addEventListener('load',()=>{initMap();buildMobileFilters();});
+window.addEventListener('load', () => {
+  buildMobileFilters();
+  if (sessionStorage.getItem('r66_auth') === '1') {
+    document.getElementById('pin-overlay').classList.add('hidden');
+    startApp();
+  }
+  // else PIN overlay stays visible — startApp called after correct PIN
+});
 </script>
 </body>
 </html>
